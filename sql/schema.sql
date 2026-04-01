@@ -14,7 +14,8 @@ CREATE TABLE sponsor (
     sponsor_name      VARCHAR2(150)   NOT NULL UNIQUE,
     sponsor_type      VARCHAR2(20)    NOT NULL,
     contact_email     VARCHAR2(120),
-    country           VARCHAR2(60)
+    country           VARCHAR2(60),
+    CONSTRAINT chk_sponsor_type CHECK (sponsor_type IN ('Industry','Academic','Government','Nonprofit'))
 );
 
 -- ---------------------------------------------------------------------
@@ -39,7 +40,8 @@ CREATE TABLE investigator (
     credentials       VARCHAR2(40),                     -- MD, PhD, RN, etc.
     email             VARCHAR2(120)   UNIQUE,
     phone             VARCHAR2(25),
-    site_id           NUMBER(10)      NOT NULL
+    site_id           NUMBER(10)      NOT NULL,
+    CONSTRAINT fk_inv_site FOREIGN KEY (site_id) REFERENCES site(site_id)
 );
 
 -- ---------------------------------------------------------------------
@@ -54,7 +56,11 @@ CREATE TABLE study (
     sponsor_id        NUMBER(10)      NOT NULL,
     start_date        DATE            NOT NULL,
     end_date          DATE,
-    status            VARCHAR2(20)    DEFAULT 'Planned' NOT NULL
+    status            VARCHAR2(20)    DEFAULT 'Planned' NOT NULL,
+    CONSTRAINT fk_study_sponsor FOREIGN KEY (sponsor_id) REFERENCES sponsor(sponsor_id),
+    CONSTRAINT chk_phase  CHECK (phase IN ('I','II','III','IV')),
+    CONSTRAINT chk_status CHECK (status IN ('Planned','Recruiting','Active','Completed','Suspended','Terminated')),
+    CONSTRAINT chk_dates  CHECK (end_date IS NULL OR end_date >= start_date)
 );
 
 -- ---------------------------------------------------------------------
@@ -67,7 +73,11 @@ CREATE TABLE study_site (
     enrollment_target     NUMBER(6)   NOT NULL,
     activation_date       DATE,
     principal_investigator NUMBER(10) NOT NULL,
-    CONSTRAINT pk_study_site  PRIMARY KEY (study_id, site_id)
+    CONSTRAINT pk_study_site  PRIMARY KEY (study_id, site_id),
+    CONSTRAINT fk_ss_study    FOREIGN KEY (study_id) REFERENCES study(study_id),
+    CONSTRAINT fk_ss_site     FOREIGN KEY (site_id)  REFERENCES site(site_id),
+    CONSTRAINT fk_ss_pi       FOREIGN KEY (principal_investigator) REFERENCES investigator(investigator_id),
+    CONSTRAINT chk_target     CHECK (enrollment_target > 0)
 );
 
 -- ---------------------------------------------------------------------
@@ -82,7 +92,10 @@ CREATE TABLE participant (
     study_id          NUMBER(10)      NOT NULL,
     site_id           NUMBER(10)      NOT NULL,
     status            VARCHAR2(20)    DEFAULT 'Enrolled' NOT NULL,
-        REFERENCES study_site(study_id, site_id)
+    CONSTRAINT fk_part_studysite FOREIGN KEY (study_id, site_id)
+        REFERENCES study_site(study_id, site_id),
+    CONSTRAINT chk_sex    CHECK (sex IN ('M','F','O')),
+    CONSTRAINT chk_pstat  CHECK (status IN ('Screening','Enrolled','Withdrawn','Completed','Lost to Follow-up'))
 );
 
 -- ---------------------------------------------------------------------
@@ -94,7 +107,10 @@ CREATE TABLE consent (
     consent_version   VARCHAR2(20)    NOT NULL,
     consent_date      DATE            NOT NULL,
     withdrawn_date    DATE,
-    obtained_by       NUMBER(10)      NOT NULL
+    obtained_by       NUMBER(10)      NOT NULL,
+    CONSTRAINT fk_consent_part FOREIGN KEY (participant_id) REFERENCES participant(participant_id),
+    CONSTRAINT fk_consent_inv  FOREIGN KEY (obtained_by)    REFERENCES investigator(investigator_id),
+    CONSTRAINT chk_withdraw    CHECK (withdrawn_date IS NULL OR withdrawn_date >= consent_date)
 );
 
 -- ---------------------------------------------------------------------
@@ -108,6 +124,8 @@ CREATE TABLE visit (
     scheduled_date    DATE            NOT NULL,
     actual_date       DATE,
     visit_status      VARCHAR2(20)    DEFAULT 'Scheduled' NOT NULL,
+    CONSTRAINT fk_visit_part   FOREIGN KEY (participant_id) REFERENCES participant(participant_id),
+    CONSTRAINT chk_vstatus     CHECK (visit_status IN ('Scheduled','Completed','Missed','Rescheduled')),
     CONSTRAINT uq_visit        UNIQUE (participant_id, visit_number)
 );
 
@@ -122,5 +140,10 @@ CREATE TABLE adverse_event (
     severity          VARCHAR2(15)    NOT NULL,
     serious_flag      CHAR(1)         DEFAULT 'N' NOT NULL,
     description       VARCHAR2(500),
-    reported_by       NUMBER(10)      NOT NULL
+    reported_by       NUMBER(10)      NOT NULL,
+    CONSTRAINT fk_ae_part    FOREIGN KEY (participant_id) REFERENCES participant(participant_id),
+    CONSTRAINT fk_ae_inv     FOREIGN KEY (reported_by)    REFERENCES investigator(investigator_id),
+    CONSTRAINT chk_severity  CHECK (severity IN ('Mild','Moderate','Severe','Life-Threatening','Fatal')),
+    CONSTRAINT chk_serious   CHECK (serious_flag IN ('Y','N')),
+    CONSTRAINT chk_resolved  CHECK (resolved_date IS NULL OR resolved_date >= onset_date)
 );
